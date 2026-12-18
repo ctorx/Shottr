@@ -465,7 +465,21 @@ public partial class EditorWindow : Window
         }
     }
 
+    private void Print()
+    {
+        try
+        {
+            if (ImagePrint.Print(_canvas.RenderImage()))
+                ShowToast("Sent to the printer", null);
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Could not print: " + ex.Message, null, seconds: 6);
+        }
+    }
+
     private void Copy_Click(object sender, RoutedEventArgs e) => Copy();
+    private void Print_Click(object sender, RoutedEventArgs e) => Print();
     private void Save_Click(object sender, RoutedEventArgs e) => QuickSave();
     private void SaveAs_Click(object sender, RoutedEventArgs e) => SaveAs();
 
@@ -534,6 +548,7 @@ public partial class EditorWindow : Window
         switch (key)
         {
             case Key.C when ctrl: Copy(); return;
+            case Key.P when ctrl: Print(); return;
             case Key.S when ctrl && shift: SaveAs(); return;
             case Key.S when ctrl: QuickSave(); return;
             case Key.Z when ctrl && shift:

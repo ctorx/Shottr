@@ -15,11 +15,17 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header: Copy and the edit actions on the left, save actions on the right. -->
+        <!-- Header: Copy and the edit actions on the left, print and save actions on the right. -->
         <Border Grid.Row="0" Padding="12,8" BorderThickness="0,0,0,1"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
             <DockPanel MinHeight="44">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource CommandButton}" ToolTip="Print (Ctrl+P)" Click="Print_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <c:Icon Data="{StaticResource Icon.Print}" />
+                            <TextBlock Text="Print" Margin="8,0,2,0" VerticalAlignment="Center" FontSize="14" />
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource CommandButton}" ToolTip="Save as… (Ctrl+Shift+S)" Click="SaveAs_Click">
                         <StackPanel Orientation="Horizontal">
                             <c:Icon Data="{StaticResource Icon.SaveAs}" />
