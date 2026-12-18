@@ -28,6 +28,7 @@ public sealed class AppSettings
     public Hotkey RegionHotkey { get; set; } = new(ModifierKeys.None, Key.Snapshot);
     public Hotkey WindowHotkey { get; set; } = new(ModifierKeys.Alt, Key.Snapshot);
     public Hotkey FullScreenHotkey { get; set; } = new(ModifierKeys.Control, Key.Snapshot);
+    public Hotkey ScrollingHotkey { get; set; } = new(ModifierKeys.Shift, Key.Snapshot);
 
     public string SaveFolder { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Shottr");
@@ -40,6 +41,9 @@ public sealed class AppSettings
     public FullScreenMode FullScreen { get; set; } = FullScreenMode.MonitorUnderCursor;
     public bool ShowMagnifier { get; set; } = true;
     public bool CloseEditorAfterCopy { get; set; }
+
+    /// <summary>Puts every new capture on the clipboard as soon as it opens in the editor.</summary>
+    public bool CopyCapturesAutomatically { get; set; } = true;
 
     /// <summary>Checks GitHub for a new release at startup, at most once a day.</summary>
     public bool CheckForUpdatesAutomatically { get; set; } = true;

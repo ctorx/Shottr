@@ -31,6 +31,14 @@ internal static class Native
     public const uint DIB_RGB_COLORS = 0;
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
+    public const long WS_EX_LAYERED = 0x00080000L;
+    public const uint GA_ROOT = 2;
+
+    public const uint INPUT_MOUSE = 0;
+    public const uint MOUSEEVENTF_WHEEL = 0x0800;
+    public const int WHEEL_DELTA = 120;
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {
@@ -70,6 +78,28 @@ internal static class Native
         public int biClrImportant;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public int mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    /// <summary>
+    /// The INPUT structure for mouse input. MOUSEINPUT is the largest member of the native union,
+    /// so sequential layout gives the right size and offsets on both 32-bit and 64-bit Windows.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -83,6 +113,24 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT pt);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT pt);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr value);
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
@@ -162,6 +210,44 @@ internal static class Native
     [DllImport("gdi32.dll")]
     public static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint start, uint lines, byte[] bits,
         ref BITMAPINFOHEADER bmi, uint usage);
+
+    [DllImport("gdi32.dll")]
+    public static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint start, uint lines, uint[] bits,
+        ref BITMAPINFOHEADER bmi, uint usage);
+
+    /// <summary>
+    /// Turns the mouse wheel by the given number of notches. Negative values scroll down. Each
+    /// notch is a separate event, because some apps (WPF among them) scroll one step per event
+    /// whatever the event's size.
+    /// </summary>
+    public static void SendWheel(int notches)
+    {
+        int count = Math.Abs(notches);
+        var inputs = new INPUT[count];
+        for (int i = 0; i < count; i++)
+        {
+            inputs[i] = new INPUT
+            {
+                type = INPUT_MOUSE,
+                mi = new MOUSEINPUT { mouseData = Math.Sign(notches) * WHEEL_DELTA, dwFlags = MOUSEEVENTF_WHEEL },
+            };
+        }
+        SendInput((uint)count, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>
+    /// Makes a window click-through and keeps it out of screenshots, so it can sit over or next
+    /// to an area Shottr is capturing.
+    /// </summary>
+    public static void MakeCaptureOverlay(IntPtr hwnd, bool clickThrough)
+    {
+        long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64() | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        if (clickThrough)
+            ex |= WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex));
+        // Windows 10 version 2004 and later. On older systems the call fails harmlessly.
+        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    }
 
     /// <summary>Returns the window's visible bounds, excluding the invisible resize border.</summary>
     public static RECT GetVisibleBounds(IntPtr hwnd)

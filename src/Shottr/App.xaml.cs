@@ -85,6 +85,8 @@ public partial class App : Application
 
         if (e.Args.Contains("--region"))
             Capture.CaptureRegion();
+        else if (e.Args.Contains("--scrolling"))
+            Capture.CaptureScrolling();
         else if (e.Args.Contains("--fullscreen"))
             Capture.CaptureFullScreen();
         else if (e.Args.Contains("--settings"))
@@ -137,7 +139,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Registers the three capture hotkeys. Returns the names of any that failed.</summary>
+    /// <summary>Registers the capture hotkeys. Returns the names of any that failed.</summary>
     public List<string> RegisterHotkeys()
     {
         var failed = new List<string>();
@@ -150,6 +152,8 @@ public partial class App : Application
             failed.Add(Settings.WindowHotkey.ToString());
         if (!_hotkeys.Register(Settings.FullScreenHotkey, () => Capture.CaptureFullScreen()))
             failed.Add(Settings.FullScreenHotkey.ToString());
+        if (!_hotkeys.Register(Settings.ScrollingHotkey, () => Capture.CaptureScrolling()))
+            failed.Add(Settings.ScrollingHotkey.ToString());
         _tray?.UpdateHotkeyText(Settings);
         return failed;
     }

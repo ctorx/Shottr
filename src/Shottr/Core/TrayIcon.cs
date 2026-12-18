@@ -19,6 +19,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly MenuItem _regionItem;
     private readonly MenuItem _windowItem;
     private readonly MenuItem _fullItem;
+    private readonly MenuItem _scrollItem;
     private readonly MenuItem _updateItem;
     private Action? _balloonClick;
 
@@ -49,6 +50,7 @@ internal sealed class TrayIcon : IDisposable
         // region picker, where clicking a window captures it.
         _windowItem = Item("Capture window", "Icon.Window", () => CaptureDelayed(app, a => a.Capture.CaptureRegion()));
         _fullItem = Item("Capture full screen", "Icon.Monitor", () => CaptureDelayed(app, a => a.Capture.CaptureFullScreen()));
+        _scrollItem = Item("Scrolling capture", "Icon.Scroll", () => CaptureDelayed(app, a => a.Capture.CaptureScrolling()));
         _updateItem = Item("Check for Updates…", "Icon.Update", () => app.Updates.CheckNow());
 
         _menu = new ContextMenu
@@ -59,6 +61,7 @@ internal sealed class TrayIcon : IDisposable
                 _regionItem,
                 _windowItem,
                 _fullItem,
+                _scrollItem,
                 new Separator(),
                 Item("Open captures folder", "Icon.Folder", app.OpenCapturesFolder),
                 _updateItem,
@@ -91,6 +94,7 @@ internal sealed class TrayIcon : IDisposable
         _regionItem.InputGestureText = settings.RegionHotkey.IsEmpty ? "" : settings.RegionHotkey.ToString();
         _windowItem.InputGestureText = settings.WindowHotkey.IsEmpty ? "" : settings.WindowHotkey.ToString();
         _fullItem.InputGestureText = settings.FullScreenHotkey.IsEmpty ? "" : settings.FullScreenHotkey.ToString();
+        _scrollItem.InputGestureText = settings.ScrollingHotkey.IsEmpty ? "" : settings.ScrollingHotkey.ToString();
     }
 
     /// <summary>Shows a notification. When onClick is given, clicking the notification runs it.</summary>

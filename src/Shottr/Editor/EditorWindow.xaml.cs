@@ -383,6 +383,23 @@ public partial class EditorWindow : Window
         }
     }
 
+    /// <summary>
+    /// Puts a fresh capture on the clipboard as soon as the editor opens. Markup added later is
+    /// not included until the user copies again.
+    /// </summary>
+    public void CopyOriginalCapture(System.Windows.Media.Imaging.BitmapSource image)
+    {
+        try
+        {
+            ImageExport.CopyToClipboard(image);
+            ShowToast("Copied to clipboard", null);
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Could not copy: " + ex.Message, null);
+        }
+    }
+
     private void QuickSave() => SaveToCapturesFolder();
 
     /// <summary>Saves to the captures folder. Returns false, after showing why, if the save failed.</summary>

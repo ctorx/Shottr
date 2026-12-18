@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
         RegionHotkey.Hotkey = s.RegionHotkey;
         WindowHotkey.Hotkey = s.WindowHotkey;
         FullScreenHotkey.Hotkey = s.FullScreenHotkey;
+        ScrollingHotkey.Hotkey = s.ScrollingHotkey;
         FolderBox.Text = s.SaveFolder;
         PatternBox.Text = s.FileNamePattern;
         FormatBox.SelectedIndex = s.Format == Core.ImageFormat.Jpg ? 1 : 0;
@@ -34,6 +35,7 @@ public partial class SettingsWindow : Window
         FullScreenBox.SelectedIndex = s.FullScreen == FullScreenMode.AllMonitors ? 1 : 0;
         MagnifierCheck.IsChecked = s.ShowMagnifier;
         CloseAfterCopyCheck.IsChecked = s.CloseEditorAfterCopy;
+        AutoCopyCheck.IsChecked = s.CopyCapturesAutomatically;
         StartupCheck.IsChecked = AppSettings.StartWithWindows;
         AutoUpdateCheck.IsChecked = s.CheckForUpdatesAutomatically;
         VersionText.Text = $"You have Shottr {Updater.CurrentVersion}.";
@@ -120,6 +122,7 @@ public partial class SettingsWindow : Window
         s.RegionHotkey = RegionHotkey.Hotkey;
         s.WindowHotkey = WindowHotkey.Hotkey;
         s.FullScreenHotkey = FullScreenHotkey.Hotkey;
+        s.ScrollingHotkey = ScrollingHotkey.Hotkey;
         if (!string.IsNullOrWhiteSpace(FolderBox.Text))
             s.SaveFolder = FolderBox.Text.Trim();
         if (!string.IsNullOrWhiteSpace(PatternBox.Text))
@@ -129,6 +132,7 @@ public partial class SettingsWindow : Window
         s.FullScreen = FullScreenBox.SelectedIndex == 1 ? FullScreenMode.AllMonitors : FullScreenMode.MonitorUnderCursor;
         s.ShowMagnifier = MagnifierCheck.IsChecked == true;
         s.CloseEditorAfterCopy = CloseAfterCopyCheck.IsChecked == true;
+        s.CopyCapturesAutomatically = AutoCopyCheck.IsChecked == true;
         s.CheckForUpdatesAutomatically = AutoUpdateCheck.IsChecked == true;
         try
         {

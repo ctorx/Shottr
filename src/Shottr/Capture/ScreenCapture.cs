@@ -74,6 +74,49 @@ internal static class ScreenCapture
         }
     }
 
+    /// <summary>
+    /// Copies the given screen area into an array of BGR32 pixels, one uint per pixel. Scrolling
+    /// capture uses this to grab many frames without building a bitmap for each.
+    /// </summary>
+    public static uint[] CapturePixels(Int32Rect area)
+    {
+        int w = area.Width, h = area.Height;
+        IntPtr screenDc = Native.GetDC(IntPtr.Zero);
+        IntPtr memDc = Native.CreateCompatibleDC(screenDc);
+        IntPtr hbmp = Native.CreateCompatibleBitmap(screenDc, w, h);
+        IntPtr old = Native.SelectObject(memDc, hbmp);
+        try
+        {
+            Native.BitBlt(memDc, 0, 0, w, h, screenDc, area.X, area.Y, Native.SRCCOPY | Native.CAPTUREBLT);
+            Native.SelectObject(memDc, old);
+            var bmi = new Native.BITMAPINFOHEADER
+            {
+                biSize = Marshal.SizeOf<Native.BITMAPINFOHEADER>(),
+                biWidth = w,
+                biHeight = -h,
+                biPlanes = 1,
+                biBitCount = 32,
+            };
+            var pixels = new uint[w * h];
+            Native.GetDIBits(memDc, hbmp, 0, (uint)h, pixels, ref bmi, Native.DIB_RGB_COLORS);
+            return pixels;
+        }
+        finally
+        {
+            Native.DeleteObject(hbmp);
+            Native.DeleteDC(memDc);
+            Native.ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    /// <summary>Wraps BGR32 pixels, one uint per pixel, in a frozen bitmap.</summary>
+    public static BitmapSource FromPixels(uint[] pixels, int width, int height)
+    {
+        var bmp = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
+        bmp.Freeze();
+        return bmp;
+    }
+
     /// <summary>Cuts a sub-rectangle out of an existing bitmap and returns it as a new frozen bitmap.</summary>
     public static BitmapSource Crop(BitmapSource source, Int32Rect rect)
     {

@@ -32,6 +32,15 @@ internal sealed class RegionOverlay : Window
     /// <summary>Raised with the cropped image when the user completes a selection.</summary>
     public event Action<BitmapSource>? Captured;
 
+    /// <summary>
+    /// Raised with the selected rectangle, in physical screen pixels, when the user completes a
+    /// selection. It fires after the overlay has closed.
+    /// </summary>
+    public event Action<Int32Rect>? AreaSelected;
+
+    /// <summary>An instruction shown at the top of the screen, such as for a scrolling capture. Null shows none.</summary>
+    public string? Hint { get; init; }
+
     public RegionOverlay(BitmapSource shot, Int32Rect virtualScreen, IEnumerable<WindowInfo> windows, bool showMagnifier)
     {
         _shot = shot;
@@ -211,6 +220,7 @@ internal sealed class RegionOverlay : Window
         BitmapSource cropped = ScreenCapture.Crop(_shot, rect);
         Close();
         Captured?.Invoke(cropped);
+        AreaSelected?.Invoke(new Int32Rect(rect.X + _virtual.X, rect.Y + _virtual.Y, rect.Width, rect.Height));
     }
 
     private void Cancel()
@@ -310,6 +320,9 @@ internal sealed class RegionOverlay : Window
                 dc.DrawRectangle(Dim, null, new Rect(0, 0, w, h));
             }
 
+            if (_o.Hint != null)
+                DrawHint(dc, s, w);
+
             if (_o._hasMouse)
             {
                 DrawCrosshair(dc, w, h);
@@ -354,6 +367,28 @@ internal sealed class RegionOverlay : Window
             var pill = new Rect(x, y, pw, ph);
             dc.DrawRoundedRectangle(PillBrush, null, pill, ph / 2, ph / 2);
             dc.DrawText(ft, new Point(x + padX, y + padY));
+        }
+
+        /// <summary>Draws the hint in a pill at the top of the monitor under the mouse.</summary>
+        private void DrawHint(DrawingContext dc, double s, double w)
+        {
+            var pt = new Native.POINT { X = (int)_o._mouse.X + _o._virtual.X, Y = (int)_o._mouse.Y + _o._virtual.Y };
+            IntPtr mon = Native.MonitorFromPoint(pt, Native.MONITOR_DEFAULTTONEAREST);
+            var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
+            double left = 0, right = w, top = 0;
+            if (Native.GetMonitorInfo(mon, ref info))
+            {
+                left = info.rcMonitor.Left - _o._virtual.X;
+                right = info.rcMonitor.Right - _o._virtual.X;
+                top = info.rcMonitor.Top - _o._virtual.Y;
+            }
+
+            FormattedText ft = MakeText(_o.Hint!, 13 * s, Brushes.White);
+            double padX = 14 * s, padY = 7 * s;
+            double pw = ft.Width + padX * 2, ph = ft.Height + padY * 2;
+            var pill = new Rect(left + (right - left - pw) / 2, top + 24 * s, pw, ph);
+            dc.DrawRoundedRectangle(PillBrush, null, pill, ph / 2, ph / 2);
+            dc.DrawText(ft, new Point(pill.X + padX, pill.Y + padY));
         }
 
         private void DrawLoupe(DrawingContext dc, double s, double w, double h)

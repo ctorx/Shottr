@@ -3,20 +3,45 @@
 # Shottr
 
 A fast, minimal screenshot tool for Windows, inspired by Greenshot. Capture a region, a
-window or the whole screen, mark it up, then copy or save it.
+window, the whole screen or a scrolling page, mark it up, then copy or save it.
 
 ## Using it
 
-Shottr lives in the notification area. Captures open straight into the editor.
+Shottr lives in the notification area. Captures open straight into the editor. Shottr also
+puts every new capture on the clipboard, so you can paste it right away. Markup you add
+afterwards goes to the clipboard when you press Copy. You can turn the automatic copy off in
+Settings.
 
 | Shortcut | Action |
 | --- | --- |
 | Print Screen | Capture a region. Drag to select, or click a window to capture it. Esc cancels. |
 | Alt + Print Screen | Capture the active window |
 | Ctrl + Print Screen | Capture the full screen (the monitor under the mouse, or all monitors) |
+| Shift + Print Screen | Scrolling capture of an area or a window. Press it again, or Enter, to finish. Esc cancels. |
 
 You can change these shortcuts in Settings. If Windows opens Snipping Tool when you press
 Print Screen, the Settings window has a button that hands the key to Shottr.
+
+### Scrolling capture
+
+A scrolling capture joins many screenshots of a scrolling area into one tall image.
+
+1. Press Shift + Print Screen, or choose "Scrolling capture" from the tray menu.
+2. Drag over the part of the window that scrolls, or click a window to use all of it. Picking
+   only the scrolling part gives the cleanest result.
+3. A purple border marks the area, and a toolbar appears next to it. Then either scroll down
+   yourself or press Auto-scroll.
+   - **Scrolling yourself:** Shottr grabs the area as it changes. If you scroll too fast, the
+     toolbar asks you to scroll back up a little.
+   - **Auto-scroll:** Shottr moves the mouse over the area and turns the wheel until the content
+     stops moving. Then it finishes on its own. Moving the mouse stops auto-scroll.
+4. Press Done or Enter to finish. The image opens in the editor and goes to the clipboard.
+
+Shottr keeps a header or footer that stays put while the content scrolls, and shows it once.
+The border and toolbar never appear in the capture. Images stop growing at 15,000 pixels tall.
+Content that animates or changes while it scrolls can break the stitching. The scrollbar at
+the right edge of the area repeats down the image, so leave it out of the selection if you
+want a clean edge.
 
 ### Editor
 
@@ -53,7 +78,7 @@ Settings. The script also accepts `-Destination <folder>`, `-StartMenuShortcut`,
 `-FrameworkDependent` (a small exe that needs the .NET 10 Desktop Runtime) and `-NoInstall`
 (build only). Rerunning it updates the installed copy and keeps the startup entry pointed at it.
 
-Command-line switches: `--region`, `--fullscreen`, `--settings` and `--open <image>`.
+Command-line switches: `--region`, `--fullscreen`, `--scrolling`, `--settings` and `--open <image>`.
 Setting the environment variable `SHOTTR_SOFTWARE=1` turns off GPU rendering, which helps
 on machines or remote sessions where WPF windows show up blank.
 
