@@ -469,7 +469,7 @@ public partial class EditorWindow : Window
     {
         try
         {
-            if (ImagePrint.Print(_canvas.RenderImage()))
+            if (ImagePrint.Print(_canvas.RenderImage(), this))
                 ShowToast("Sent to the printer", null);
         }
         catch (Exception ex)
