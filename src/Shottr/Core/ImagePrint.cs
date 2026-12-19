@@ -1,36 +1,38 @@
 using System;
+using System.Drawing.Printing;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Shottr.Editor;
 
 namespace Shottr.Core;
 
 /// <summary>
-/// Prints a finished image. It shows the system print dialog through PrintDlgEx, which
-/// Windows 11 presents as its modern print dialog, and draws the pages with GDI on the
-/// printer device context that the dialog returns.
+/// Prints a finished image. Shottr's own print dialog chooses the printer and settings, and
+/// the pages are drawn with GDI on a device context for that printer.
 /// </summary>
 internal static class ImagePrint
 {
     /// <summary>Half-inch margins on every side, measured from the paper's edge.</summary>
     private const double MarginInches = 0.5;
 
-    // The printer and its settings from the last print, kept so the dialog reopens with them.
-    // These are global memory handles that the dialog may replace. They live for the whole app.
-    private static IntPtr s_devMode, s_devNames;
+    /// <summary>The printer and settings from the last print, so the dialog reopens with them.</summary>
+    private static PrinterSettings? s_lastPrinter;
 
     /// <summary>
     /// Shows the print dialog and prints the image. Returns false if the user cancelled.
-    /// Throws if the dialog or the print job fails.
+    /// Throws if the print job fails.
     /// </summary>
     public static bool Print(BitmapSource image, Window owner)
     {
-        IntPtr dc = ChoosePrinter(new WindowInteropHelper(owner).Handle,
-            landscape: image.PixelWidth > image.PixelHeight);
-        if (dc == IntPtr.Zero)
+        var dialog = new PrintWindow(s_lastPrinter, landscape: image.PixelWidth > image.PixelHeight) { Owner = owner };
+        if (dialog.ShowDialog() != true || dialog.Result == null)
             return false;
+        PrinterSettings printer = dialog.Result;
+        s_lastPrinter = printer;
+
+        IntPtr dc = CreatePrinterDc(printer);
         try
         {
             PrintPages(dc, image);
@@ -42,40 +44,29 @@ internal static class ImagePrint
         }
     }
 
-    /// <summary>Shows the dialog. Returns a printer DC, or zero when the user cancels.</summary>
-    private static IntPtr ChoosePrinter(IntPtr owner, bool landscape)
+    /// <summary>Creates a device context for the printer with the chosen settings applied.</summary>
+    private static IntPtr CreatePrinterDc(PrinterSettings printer)
     {
-        if (s_devMode == IntPtr.Zero)
-            s_devMode = DefaultPrinterDevMode(owner);
-        // A capture wider than it is tall usually prints larger in landscape. The user can
-        // still change it in the dialog.
-        SetOrientation(s_devMode, landscape);
-
-        var pd = new PRINTDLGEXW
+        IntPtr devModeBlock = printer.GetHdevmode(printer.DefaultPageSettings);
+        try
         {
-            lStructSize = (uint)Marshal.SizeOf<PRINTDLGEXW>(),
-            hwndOwner = owner,
-            hDevMode = s_devMode,
-            hDevNames = s_devNames,
-            Flags = PD_RETURNDC | PD_NOPAGENUMS | PD_NOSELECTION | PD_NOCURRENTPAGE | PD_USEDEVMODECOPIESANDCOLLATE,
-            nCopies = 1,
-            nStartPage = START_PAGE_GENERAL,
-        };
-        int hr = PrintDlgExW(ref pd);
-
-        // The dialog may replace the handles, so keep whatever it returns.
-        s_devMode = pd.hDevMode;
-        s_devNames = pd.hDevNames;
-
-        if (hr < 0 || pd.dwResultAction != PD_RESULT_PRINT)
-        {
-            if (pd.hDC != IntPtr.Zero)
-                DeleteDC(pd.hDC);
-            if (hr < 0)
-                Marshal.ThrowExceptionForHR(hr);
-            return IntPtr.Zero;
+            IntPtr devMode = GlobalLock(devModeBlock);
+            try
+            {
+                IntPtr dc = CreateDCW("WINSPOOL", printer.PrinterName, null, devMode);
+                if (dc == IntPtr.Zero)
+                    throw new InvalidOperationException("Windows could not open the printer.");
+                return dc;
+            }
+            finally
+            {
+                GlobalUnlock(devModeBlock);
+            }
         }
-        return pd.hDC;
+        finally
+        {
+            GlobalFree(devModeBlock);
+        }
     }
 
     private static void PrintPages(IntPtr dc, BitmapSource image)
@@ -161,114 +152,12 @@ internal static class ImagePrint
         throw new InvalidOperationException("the print job failed.");
     }
 
-    // ---- Printer settings -----------------------------------------------------------------
-
-    /// <summary>
-    /// Reads the default printer's settings into a global memory block, so the orientation can
-    /// be set before the dialog first opens. Returns zero if there is no default printer.
-    /// </summary>
-    private static IntPtr DefaultPrinterDevMode(IntPtr owner)
-    {
-        int length = 0;
-        GetDefaultPrinterW(null, ref length);
-        if (length <= 0)
-            return IntPtr.Zero;
-        var name = new char[length];
-        if (!GetDefaultPrinterW(name, ref length))
-            return IntPtr.Zero;
-        string printer = new string(name).TrimEnd('\0');
-
-        if (!OpenPrinterW(printer, out IntPtr handle, IntPtr.Zero))
-            return IntPtr.Zero;
-        try
-        {
-            int size = DocumentPropertiesW(owner, handle, printer, IntPtr.Zero, IntPtr.Zero, 0);
-            if (size <= 0)
-                return IntPtr.Zero;
-            IntPtr block = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, (UIntPtr)size);
-            if (block == IntPtr.Zero)
-                return IntPtr.Zero;
-            IntPtr devMode = GlobalLock(block);
-            int result = DocumentPropertiesW(owner, handle, printer, devMode, IntPtr.Zero, DM_OUT_BUFFER);
-            GlobalUnlock(block);
-            if (result < 0)
-            {
-                GlobalFree(block);
-                return IntPtr.Zero;
-            }
-            return block;
-        }
-        finally
-        {
-            ClosePrinter(handle);
-        }
-    }
-
-    private static void SetOrientation(IntPtr devModeBlock, bool landscape)
-    {
-        if (devModeBlock == IntPtr.Zero)
-            return;
-        IntPtr devMode = GlobalLock(devModeBlock);
-        if (devMode == IntPtr.Zero)
-            return;
-        try
-        {
-            int fields = Marshal.ReadInt32(devMode, DevModeFieldsOffset);
-            Marshal.WriteInt32(devMode, DevModeFieldsOffset, fields | DM_ORIENTATION);
-            Marshal.WriteInt16(devMode, DevModeOrientationOffset, landscape ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT);
-        }
-        finally
-        {
-            GlobalUnlock(devModeBlock);
-        }
-    }
-
     // ---- Interop --------------------------------------------------------------------------
-
-    // DEVMODEW starts with a 32-character device name and four 16-bit fields. Then come
-    // dmFields and a union whose first member is dmOrientation.
-    private const int DevModeFieldsOffset = 64 + 8;
-    private const int DevModeOrientationOffset = DevModeFieldsOffset + 4;
-    private const int DM_ORIENTATION = 0x1;
-    private const short DMORIENT_PORTRAIT = 1, DMORIENT_LANDSCAPE = 2;
-    private const int DM_OUT_BUFFER = 2;
-    private const uint GMEM_MOVEABLE = 0x2, GMEM_ZEROINIT = 0x40;
-
-    private const uint PD_NOSELECTION = 0x4, PD_NOPAGENUMS = 0x8, PD_RETURNDC = 0x100;
-    private const uint PD_USEDEVMODECOPIESANDCOLLATE = 0x40000, PD_NOCURRENTPAGE = 0x800000;
-    private const uint START_PAGE_GENERAL = 0xFFFFFFFF;
-    private const uint PD_RESULT_PRINT = 1;
 
     private const int HORZRES = 8, VERTRES = 10, LOGPIXELSX = 88, LOGPIXELSY = 90;
     private const int PHYSICALWIDTH = 110, PHYSICALHEIGHT = 111, PHYSICALOFFSETX = 112, PHYSICALOFFSETY = 113;
     private const int HALFTONE = 4, DIB_RGB_COLORS = 0;
     private const uint SRCCOPY = 0x00CC0020;
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct PRINTDLGEXW
-    {
-        public uint lStructSize;
-        public IntPtr hwndOwner;
-        public IntPtr hDevMode;
-        public IntPtr hDevNames;
-        public IntPtr hDC;
-        public uint Flags;
-        public uint Flags2;
-        public uint ExclusionFlags;
-        public uint nPageRanges;
-        public uint nMaxPageRanges;
-        public IntPtr lpPageRanges;
-        public uint nMinPage;
-        public uint nMaxPage;
-        public uint nCopies;
-        public IntPtr hInstance;
-        public IntPtr lpPrintTemplateName;
-        public IntPtr lpCallback;
-        public uint nPropertyPages;
-        public IntPtr lphPropertyPages;
-        public uint nStartPage;
-        public uint dwResultAction;
-    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DOCINFOW
@@ -296,8 +185,8 @@ internal static class ImagePrint
         public uint biClrImportant;
     }
 
-    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)]
-    private static extern int PrintDlgExW(ref PRINTDLGEXW pd);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateDCW(string driver, string device, string? output, IntPtr devMode);
 
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int index);
@@ -313,19 +202,6 @@ internal static class ImagePrint
     private static extern int StretchDIBits(IntPtr dc, int xDest, int yDest, int destWidth, int destHeight,
         int xSrc, int ySrc, int srcWidth, int srcHeight, IntPtr bits, ref BITMAPINFOHEADER info, int usage, uint rop);
 
-    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetDefaultPrinterW(char[]? buffer, ref int length);
-
-    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool OpenPrinterW(string name, out IntPtr printer, IntPtr defaults);
-
-    [DllImport("winspool.drv")] private static extern bool ClosePrinter(IntPtr printer);
-
-    [DllImport("winspool.drv", CharSet = CharSet.Unicode)]
-    private static extern int DocumentPropertiesW(IntPtr owner, IntPtr printer, string deviceName,
-        IntPtr devModeOutput, IntPtr devModeInput, int mode);
-
-    [DllImport("kernel32.dll")] private static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
     [DllImport("kernel32.dll")] private static extern IntPtr GlobalLock(IntPtr block);
     [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr block);
     [DllImport("kernel32.dll")] private static extern IntPtr GlobalFree(IntPtr block);
